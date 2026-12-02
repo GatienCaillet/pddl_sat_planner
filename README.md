@@ -25,10 +25,20 @@ the model returned by the solver).
 javac -d classes -cp "lib/*" src/fr/uga/pddl4j/examples/sat/*.java
 ```
 
+Pour Windows : 
+```bash
+javac -d classes -cp "lib/*" src\fr\uga\pddl4j\examples\sat\*.java 
+```
+
 ## Run
 
 ```bash
 java -cp "classes:lib/*" fr.uga.pddl4j.examples.sat.SAT benchmarks/gripper/domain.pddl benchmarks/gripper/p01.pddl -i
+```
+
+Pour Windows : 
+```bash
+java -cp "classes;lib/*" fr.uga.pddl4j.examples.sat.SAT benchmarks\gripper\domain.pddl benchmarks\gripper\p01.pddl -i --no-validation
 ```
 
 Options:
