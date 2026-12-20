@@ -7,6 +7,9 @@ import org.sat4j.core.Vec;
 import org.sat4j.core.VecInt;
 import org.sat4j.specs.IVecInt;
 
+import fr.uga.pddl4j.problem.operator.Condition;
+import fr.uga.pddl4j.util.BitVector;
+
 /**
  * Encoding of a planning problem into a SAT formula (CNF), and decoding of a
  * model of this formula into a plan.
@@ -37,6 +40,26 @@ import org.sat4j.specs.IVecInt;
  * </p>
  *
  * <p>
+ * An implication becomes a clause with: (A -&gt; B) == (NOT A OR B).
+ * </p>
+ *
+ * <p>
+ * Numbering (F fluents, A actions, n steps):
+ * </p>
+ * <ul>
+ * <li>fluent f at step t: t * F + f + 1;</li>
+ * <li>action a at step t: (n + 1) * F + t * A + a + 1.</li>
+ * </ul>
+ * <pre>
+ *   Example with F = 3, A = 2, n = 2:
+ *   fluents at step 0: 1, 2, 3
+ *   fluents at step 1: 4, 5, 6
+ *   fluents at step 2: 7, 8, 9
+ *   actions at step 0: 10, 11
+ *   actions at step 1: 12, 13
+ * </pre>
+ *
+ * <p>
  * TODO (students): complete all the methods of this class.
  * </p>
  */
@@ -48,12 +71,63 @@ public class SATEncoding {
     private final Problem problem;
 
     /**
+     * The number of fluents.
+     */
+    private final int nbFluents;
+
+    /**
+     * The number of actions.
+     */
+    private final int nbActions;
+
+    /**
      * Creates the encoding of a problem.
      *
      * @param problem the problem to encode.
      */
     public SATEncoding(Problem problem) {
+        // Keep the problem
         this.problem = problem;
+        // Count the fluents
+        this.nbFluents = problem.getFluents().size();
+        // Count the actions
+        this.nbActions = problem.getActions().size();
+    }
+
+    /**
+     * Returns the SAT variable of the fluent f at step t.
+     *
+     * @param f the fluent.
+     * @param t the step.
+     * @return the variable.
+     */
+    private int fluentVar(int f, int t) {
+        // The fluents are stored step by step
+        return t * nbFluents + f + 1;
+    }
+
+    /**
+     * Returns the SAT variable of the action a at step t (between state t and
+     * state t + 1).
+     *
+     * @param a        the action.
+     * @param t        the step.
+     * @param sizePlan the maximum size of the plan.
+     * @return the variable.
+     */
+    private int actionVar(int a, int t, int sizePlan) {
+        // The actions come after all the fluents
+        return (sizePlan + 1) * nbFluents + t * nbActions + a + 1;
+    }
+
+    /**
+     * Adds a clause to the formula.
+     *
+     * @param clauses  the formula.
+     * @param literals the literals of the clause.
+     */
+    private static void addClause(Vec<IVecInt> clauses, int... literals) {
+        clauses.push(new VecInt(literals));
     }
 
     // ==================================================================================
@@ -68,8 +142,8 @@ public class SATEncoding {
      * @return the number of variables.
      */
     public int getNumberOfVariables(int sizePlan) {
-        // TODO
-        return 0;
+        // (n + 1) states of fluents + n steps of actions
+        return (sizePlan + 1) * nbFluents + sizePlan * nbActions;
     }
 
     // ==================================================================================
@@ -82,7 +156,13 @@ public class SATEncoding {
      * @param clauses the formula to which the clauses are added.
      */
     private void encodeInitialState(Vec<IVecInt> clauses) {
-        // TODO
+        // Fluents that are true at the beginning
+        BitVector init = problem.getInitialState().getPositiveFluents();
+        // For each fluent
+        for (int f = 0; f < nbFluents; f++) {
+            // True if it is in the initial state, false otherwise (closed world)
+            addClause(clauses, init.get(f) ? fluentVar(f, 0) : -fluentVar(f, 0));
+        }
     }
 
     /**
@@ -92,7 +172,17 @@ public class SATEncoding {
      * @param clauses  the formula to which the clauses are added.
      */
     private void encodeGoal(int sizePlan, Vec<IVecInt> clauses) {
-        // TODO
+        // The goal of the problem
+        Condition goal = problem.getGoal();
+        // Fluents that must be true at the end
+        for (int f : Helpers.getFluentIndices(goal.getPositiveFluents())) {
+            addClause(clauses, fluentVar(f, sizePlan));
+        }
+        // Fluents that must be false at the end (rare)
+        for (int f : Helpers.getFluentIndices(goal.getNegativeFluents())) {
+            addClause(clauses, -fluentVar(f, sizePlan));
+        }
+        // The other fluents are left free
     }
 
     /**
@@ -136,7 +226,9 @@ public class SATEncoding {
      * @return the clauses of the formula.
      */
     public Vec<IVecInt> encode(int sizePlan) {
+        // Empty formula
         Vec<IVecInt> clauses = new Vec<>();
+        // Add each part
         encodeInitialState(clauses);
         encodeGoal(sizePlan, clauses);
         encodeActions(sizePlan, clauses);
@@ -158,6 +250,7 @@ public class SATEncoding {
      * @return the plan.
      */
     public Plan decode(int[] model, int sizePlan) {
+        // Empty plan
         Plan plan = new SequentialPlan();
         // TODO
         return plan;
