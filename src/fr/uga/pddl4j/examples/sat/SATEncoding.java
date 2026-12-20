@@ -7,8 +7,13 @@ import org.sat4j.core.Vec;
 import org.sat4j.core.VecInt;
 import org.sat4j.specs.IVecInt;
 
+import fr.uga.pddl4j.problem.operator.Action;
 import fr.uga.pddl4j.problem.operator.Condition;
+import fr.uga.pddl4j.problem.operator.Effect;
 import fr.uga.pddl4j.util.BitVector;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Encoding of a planning problem into a SAT formula (CNF), and decoding of a
@@ -81,6 +86,16 @@ public class SATEncoding {
     private final int nbActions;
 
     /**
+     * For each fluent: the actions that make it true.
+     */
+    private final List<List<Integer>> adders;
+
+    /**
+     * For each fluent: the actions that make it false.
+     */
+    private final List<List<Integer>> deleters;
+
+    /**
      * Creates the encoding of a problem.
      *
      * @param problem the problem to encode.
@@ -92,6 +107,49 @@ public class SATEncoding {
         this.nbFluents = problem.getFluents().size();
         // Count the actions
         this.nbActions = problem.getActions().size();
+
+        // Empty lists: one per fluent
+        this.adders = new ArrayList<>();
+        this.deleters = new ArrayList<>();
+        for (int f = 0; f < nbFluents; f++) {
+            adders.add(new ArrayList<>());
+            deleters.add(new ArrayList<>());
+        }
+        // For each action
+        for (int a = 0; a < nbActions; a++) {
+            // Get its effects
+            Effect eff = problem.getActions().get(a).getUnconditionalEffect();
+            // a makes these fluents true
+            for (int f : Helpers.getFluentIndices(eff.getPositiveFluents())) {
+                adders.get(f).add(a);
+            }
+            // a makes these fluents false
+            for (int f : deletedFluents(eff)) {
+                deleters.get(f).add(a);
+            }
+        }
+    }
+
+    /**
+     * Returns the fluents made false by an effect.
+     * If a fluent is both added and deleted, the add wins.
+     *
+     * @param eff the effect of an action.
+     * @return the deleted fluents.
+     */
+    private static List<Integer> deletedFluents(Effect eff) {
+        // Added fluents
+        BitVector add = eff.getPositiveFluents();
+        // Result
+        List<Integer> del = new ArrayList<>();
+        // For each deleted fluent
+        for (int f : Helpers.getFluentIndices(eff.getNegativeFluents())) {
+            // Keep it only if it is not also added
+            if (!add.get(f)) {
+                del.add(f);
+            }
+        }
+        return del;
     }
 
     /**
@@ -192,7 +250,40 @@ public class SATEncoding {
      * @param clauses  the formula to which the clauses are added.
      */
     private void encodeActions(int sizePlan, Vec<IVecInt> clauses) {
-        // TODO
+        // For each action
+        for (int a = 0; a < nbActions; a++) {
+            Action action = problem.getActions().get(a);
+            // Positive and negative preconditions
+            Condition pre = action.getPrecondition();
+            List<Integer> prePos = Helpers.getFluentIndices(pre.getPositiveFluents());
+            List<Integer> preNeg = Helpers.getFluentIndices(pre.getNegativeFluents());
+            // Effects: added and deleted fluents
+            Effect eff = action.getUnconditionalEffect();
+            List<Integer> add = Helpers.getFluentIndices(eff.getPositiveFluents());
+            List<Integer> del = deletedFluents(eff);
+
+            // For each step
+            for (int t = 0; t < sizePlan; t++) {
+                // Variable of the action at this step
+                int av = actionVar(a, t, sizePlan);
+                // a_t -> f_t  gives  {-a_t, f_t}
+                for (int f : prePos) {
+                    addClause(clauses, -av, fluentVar(f, t));
+                }
+                // a_t -> NOT f_t  gives  {-a_t, -f_t}
+                for (int f : preNeg) {
+                    addClause(clauses, -av, -fluentVar(f, t));
+                }
+                // a_t -> f_{t+1}  gives  {-a_t, f_{t+1}}
+                for (int f : add) {
+                    addClause(clauses, -av, fluentVar(f, t + 1));
+                }
+                // a_t -> NOT f_{t+1}  gives  {-a_t, -f_{t+1}}
+                for (int f : del) {
+                    addClause(clauses, -av, -fluentVar(f, t + 1));
+                }
+            }
+        }
     }
 
     /**
@@ -204,7 +295,39 @@ public class SATEncoding {
      * @param clauses  the formula to which the clauses are added.
      */
     private void encodeFrameAxioms(int sizePlan, Vec<IVecInt> clauses) {
-        // TODO
+        // For each step
+        for (int t = 0; t < sizePlan; t++) {
+            // For each fluent
+            for (int f = 0; f < nbFluents; f++) {
+                // f before and after the step
+                int now = fluentVar(f, t);
+                int next = fluentVar(f, t + 1);
+
+                // f becomes true -> an action added it
+                // (NOT f_t AND f_{t+1}) -> OR of the adders  gives  {f_t, -f_{t+1}, adders...}
+                List<Integer> add = adders.get(f);
+                int[] clause = new int[add.size() + 2];
+                clause[0] = now;
+                clause[1] = -next;
+                // Add each action that makes f true
+                for (int i = 0; i < add.size(); i++) {
+                    clause[i + 2] = actionVar(add.get(i), t, sizePlan);
+                }
+                addClause(clauses, clause);
+
+                // f becomes false -> an action deleted it
+                // (f_t AND NOT f_{t+1}) -> OR of the deleters  gives  {-f_t, f_{t+1}, deleters...}
+                List<Integer> del = deleters.get(f);
+                clause = new int[del.size() + 2];
+                clause[0] = -now;
+                clause[1] = next;
+                // Add each action that makes f false
+                for (int i = 0; i < del.size(); i++) {
+                    clause[i + 2] = actionVar(del.get(i), t, sizePlan);
+                }
+                addClause(clauses, clause);
+            }
+        }
     }
 
     /**
