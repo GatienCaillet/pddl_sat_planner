@@ -63,10 +63,6 @@ import java.util.List;
  *   actions at step 0: 10, 11
  *   actions at step 1: 12, 13
  * </pre>
- *
- * <p>
- * TODO (students): complete all the methods of this class.
- * </p>
  */
 public class SATEncoding {
 
@@ -338,7 +334,18 @@ public class SATEncoding {
      * @param clauses  the formula to which the clauses are added.
      */
     private void encodeActionMutex(int sizePlan, Vec<IVecInt> clauses) {
-        // TODO
+        // For each step
+        for (int t = 0; t < sizePlan; t++) {
+            // For each pair of actions a1 < a2
+            for (int a1 = 0; a1 < nbActions; a1++) {
+                int v1 = actionVar(a1, t, sizePlan);
+                for (int a2 = a1 + 1; a2 < nbActions; a2++) {
+                    // Not both at the same time: {-a1_t, -a2_t}
+                    addClause(clauses, -v1, -actionVar(a2, t, sizePlan));
+                }
+            }
+        }
+        // A step without any action is allowed
     }
 
     /**
@@ -375,7 +382,29 @@ public class SATEncoding {
     public Plan decode(int[] model, int sizePlan) {
         // Empty plan
         Plan plan = new SequentialPlan();
-        // TODO
+        // isTrue[v] = the variable v is true
+        boolean[] isTrue = new boolean[getNumberOfVariables(sizePlan) + 1];
+        // Read each literal of the model
+        for (int lit : model) {
+            // Positive = the variable is true
+            if (lit > 0 && lit < isTrue.length) {
+                isTrue[lit] = true;
+            }
+        }
+        // Position in the plan (empty steps are skipped)
+        int step = 0;
+        // For each step, in order
+        for (int t = 0; t < sizePlan; t++) {
+            // For each action
+            for (int a = 0; a < nbActions; a++) {
+                // If the action is true at this step
+                if (isTrue[actionVar(a, t, sizePlan)]) {
+                    // Add it to the plan
+                    plan.add(step, problem.getActions().get(a));
+                    step++;
+                }
+            }
+        }
         return plan;
     }
 }
