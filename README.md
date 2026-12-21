@@ -21,24 +21,30 @@ the model returned by the solver).
 
 ## Compile
 
+Linux:
+
 ```bash
 javac -d classes -cp "lib/*" src/fr/uga/pddl4j/examples/sat/*.java
 ```
 
-Pour Windows : 
-```bash
-javac -d classes -cp "lib/*" src\fr\uga\pddl4j\examples\sat\*.java 
+Windows:
+
+```powershell
+javac -d classes -cp "lib/*" src/fr/uga/pddl4j/examples/sat/*.java
 ```
 
 ## Run
+
+Linux:
 
 ```bash
 java -cp "classes:lib/*" fr.uga.pddl4j.examples.sat.SAT benchmarks/gripper/domain.pddl benchmarks/gripper/p01.pddl -i
 ```
 
-Pour Windows : 
-```bash
-java -cp "classes;lib/*" fr.uga.pddl4j.examples.sat.SAT benchmarks\gripper\domain.pddl benchmarks\gripper\p01.pddl -i --no-validation
+Windows (without validation, because VAL is a Linux binary):
+
+```powershell
+java -cp "classes;lib/*" fr.uga.pddl4j.examples.sat.SAT benchmarks/gripper/domain.pddl benchmarks/gripper/p01.pddl -i --no-validation
 ```
 
 Options:
